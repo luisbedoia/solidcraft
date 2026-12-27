@@ -1,0 +1,40 @@
+# Temporary, on the fork only: the tests #34583 touches, run off the PR head while the author is away.
+name: tests-32057
+on:
+  push:
+    branches: [tests-32057]
+  workflow_dispatch:
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [solidcore, app]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force || true
+          df -h /
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - name: Size parallel compiles to memory
+        run: scripts/ci/build-jobs.sh 4
+      - name: SolidCore kernel and ops tests
+        if: matrix.part == 'solidcore'
+        working-directory: solidcore
+        run: |
+          cargo test -p solidcore-kernel --lib trim_extend
+          cargo test -p solidcore-ops --lib extend
+      - name: Adapter and engine tests
+        if: matrix.part == 'app'
+        env:
+          CARGO_PROFILE_CI_DEBUG: "0"
+        run: |
+          cargo test --profile ci -p solidcraft-kernel-solidcore --lib surface_extend
+          cargo test --profile ci -j 1 -p solidcraft-engine --lib extend
+      - name: Disk at the end
+        if: always()
+        run: df -h /
